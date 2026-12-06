@@ -65,7 +65,9 @@ app_pid=$!
 # Logged: once a stray signal here took the whole session down (KWin killed, games aborted), sender unknown.
 for s in TERM INT HUP; do
 	trap "echo \"\$(date '+%F %T') SIG$s\" >> ~/.local/state/partydeck-launch.log
-		kill \$app_pid 2>/dev/null; pkill -f 'kwin_wayland .*--exit-with-session.*partydeck'; exit 0" $s
+		kill \$app_pid 2>/dev/null; pkill -f 'kwin_wayland .*--exit-with-session.*partydeck'
+		# PartyDeck killed doesn't unmount the instances' overlays, and their helpers keep Steam showing it running
+		sleep 3; for m in ~/.local/share/partydeck/tmp/game-*; do fusermount3 -u \"\$m\" 2>/dev/null; done; exit 0" $s
 done
 for _ in $(seq 120); do pgrep -x partydeck >/dev/null && break; sleep 1; done
 # BO2 and BO1 (Plutonium LAN) have no way to join another instance from their menus. So when one instance starts a match
