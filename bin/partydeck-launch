@@ -29,7 +29,7 @@ fi
 [ "$1" = --update ] && exit 0
 
 # Stale BO3 crash markers make it start in safe mode (from the old GamingModeLauncher.sh).
-find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/BO3/BlackOps3.start" -delete 2>/dev/null
+find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/CoD BO3 Zombies/BlackOps3.start" -delete 2>/dev/null
 # Games run from partydeck/tmp/game-N, so a game looking for ../../workshop (BO3 workshop maps) finds this.
 [ -e ~/.local/share/partydeck/workshop ] || ln -s ../Steam/steamapps/workshop ~/.local/share/partydeck/workshop
 
@@ -65,39 +65,47 @@ for s in TERM INT HUP; do
 		kill \$app_pid 2>/dev/null; pkill -f 'kwin_wayland .*--exit-with-session.*partydeck'; exit 0" $s
 done
 for _ in $(seq 120); do pgrep -x partydeck >/dev/null && break; sleep 1; done
-# BO2 (Plutonium LAN) has no way to join another instance from its menus. So when one instance starts a match (its log
-# shows the server starting), the others connect to it: the BO2 handlers run partydeck_join.cfg, which execs
-# players/partydeck_connect.cfg twice a second, and this writes the connect there for a moment. It also runs
-# players/partydeck_players.cfg, which this keeps setting MIN PLAYERS (zombies_minplayers) to the instance count.
-declare -A bo2_starts
-bo2_join() {
-	local p a gd mode log n port o
+# BO2 and BO1 (Plutonium LAN) have no way to join another instance from their menus. So when one instance starts a match
+# (its console log shows the server loading a map), the others connect to it: the handlers run partydeck_join.cfg,
+# which execs players/partydeck_connect.cfg twice a second, and this writes the connect there for a moment. BO2 also
+# runs players/partydeck_players.cfg, which this keeps setting MIN PLAYERS (zombies_minplayers) to the instance count
+# (BO1 gets sp_minplayers $INSTANCECOUNT from its handler args).
+declare -A plut_starts
+plut_st() { case $2 in t6*) echo "$1/plutonium/storage/t6";; *) echo "$1/Plutonium/storage/t5";; esac; }
+plut_log() { case $2 in t6*) echo "$(plut_st "$1" "$2")/main/console_${2#t6}.log";; *) echo "$(plut_st "$1" "$2")/main/console.log";; esac; }
+plut_join() {
+	local p a gd mode st log n port o
 	local -A dirs=()
-	for p in $(pgrep -f '^S:.plutonium.plutonium-bootstrapper-win32.exe t6(zm|mp) '); do
+	for p in $(pgrep -f '^S:.[Pp]lutonium.plutonium-bootstrapper-win32.exe t(6zm|6mp|5sp|5mp) '); do
 		mapfile -d '' a < /proc/$p/cmdline 2>/dev/null || continue
-		mode=${a[1]#t6}; gd=${a[2]#Z:}; gd=${gd//\\//}  # Z:\home\...\tmp\game-N
+		mode=${a[1]}; gd=${a[2]#Z:}; gd=${gd//\\//}  # Z:\home\...\tmp\game-N
 		[ -d "$gd" ] && dirs[$gd]=$mode
 	done
 	for gd in "${!dirs[@]}"; do
-		mode=${dirs[$gd]}; log=$gd/plutonium/storage/t6/main/console_$mode.log
-		# Zombies MIN PLAYERS = the instances, so the host waits at the loading screen until all have joined
-		n=0; for o in "${!dirs[@]}"; do [ "${dirs[$o]}" = "$mode" ] && n=$((n + 1)); done
-		o=$gd/plutonium/storage/t6/players/partydeck_players.cfg
-		[ "$(cat "$o" 2>/dev/null)" = "set zombies_minplayers $n" ] || echo "set zombies_minplayers $n" > "$o"
-		n=$(grep -a -c -- '------- Game Initialization -------' "$log" 2>/dev/null)
-		if [ -n "${bo2_starts[$gd]}" ] && [ "${n:-0}" -gt "${bo2_starts[$gd]}" ]; then
+		mode=${dirs[$gd]}; st=$(plut_st "$gd" "$mode"); log=$(plut_log "$gd" "$mode")
+		if [ "$mode" = t6zm ]; then
+			# Zombies MIN PLAYERS = the instances, so the host waits at the loading screen until all have joined
+			n=0; for o in "${!dirs[@]}"; do [ "${dirs[$o]}" = "$mode" ] && n=$((n + 1)); done
+			[ "$(cat "$st/players/partydeck_players.cfg" 2>/dev/null)" = "set zombies_minplayers $n" ] ||
+				echo "set zombies_minplayers $n" > "$st/players/partydeck_players.cfg"
+		fi
+		case $mode in
+			t6*) n=$(grep -a -c -- '------- Game Initialization -------' "$log" 2>/dev/null);;
+			*) n=$(grep -a '^Server: ' "$log" 2>/dev/null | grep -v -c frontend);;  # BO1 menus are a map too
+		esac
+		if [ -n "${plut_starts[$gd]}" ] && [ "${n:-0}" -gt "${plut_starts[$gd]}" ]; then
 			port=$(grep -a -o 'bound socket to localhost:[0-9]*' "$log" | tail -1 | cut -d: -f2)
 			for o in "${!dirs[@]}"; do
 				# skip one that is in a match already (connected since its last disconnect), e.g. on a map restart
-				[ "$(grep -a -o -E 'Attempting to connect|EXE_[A-Z_]+' "$o/plutonium/storage/t6/main/console_$mode.log" 2>/dev/null |
+				[ "$(grep -a -o -E 'Attempting to connect|EXE_[A-Z_]+' "$(plut_log "$o" "$mode")" 2>/dev/null |
 					tail -1)" = "Attempting to connect" ] && continue
 				[ "$o" != "$gd" ] && [ "${dirs[$o]}" = "$mode" ] && [ -n "$port" ] &&
-					echo "connect 127.0.0.1:$port; wait 15000" > "$o/plutonium/storage/t6/players/partydeck_connect.cfg"
+					echo "connect 127.0.0.1:$port; wait 15000" > "$(plut_st "$o" "$mode")/players/partydeck_connect.cfg"
 			done
 			# Left for 10 s, in case an instance is busy for a moment; the wait holds its loop past that, so it connects once.
-			(sleep 10; rm -f ~/.local/share/partydeck/tmp/game-*/plutonium/storage/t6/players/partydeck_connect.cfg) &
+			(sleep 10; rm -f ~/.local/share/partydeck/tmp/game-*/{plutonium/storage/t6,Plutonium/storage/t5}/players/partydeck_connect.cfg) &
 		fi
-		bo2_starts[$gd]=${n:-0}  # also when a new log (instance restarted) starts lower
+		plut_starts[$gd]=${n:-0}  # also when a new log (instance restarted) starts lower
 	done
 }
 # Meanwhile keep deleting BO3's crash markers: an instance stopped from PartyDeck leaves one, and the next start
@@ -106,8 +114,8 @@ while pgrep -x partydeck >/dev/null; do
 	# Through the running games' overlay mounts: deleting only in the profile (the mount's upper dir) leaves the
 	# mount showing its cached copy, so an instance restarted from EZZ's crash dialog still asked
 	rm -f ~/.local/share/partydeck/tmp/game-*/BlackOps3.start 2>/dev/null
-	find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/BO3/BlackOps3.start" -delete 2>/dev/null
-	bo2_join
+	find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/CoD BO3 Zombies/BlackOps3.start" -delete 2>/dev/null
+	plut_join
 	sleep 2
 done
 sleep 3
