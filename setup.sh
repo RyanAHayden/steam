@@ -61,7 +61,7 @@ import glob, hashlib, io, json, sys, urllib.request, zipfile
 want = [l.strip() for l in open(sys.argv[1]) if l.strip() and not l.startswith("#")]
 have = {json.load(open(p)).get("name") for p in glob.glob(sys.argv[2] + "/*/plugin.json")}
 # the store's CDN refuses Python's default User-Agent (403)
-get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "decky-setup"})).read()
+get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "decky-setup"}), timeout=60).read()
 store = {p["name"]: p for p in json.loads(get("https://plugins.deckbrew.xyz/plugins"))}
 for name in want:
     if name in have:
@@ -77,11 +77,13 @@ for name in want:
 EOF
 # CSS Loader themes and plugin settings (SteamGridDB's key, TabMaster's tabs) are personal: copied from the Deck when
 # it answers, never over what's here
-if ssh -o BatchMode=yes -o ConnectTimeout=3 deck true 2>/dev/null; then
-  rsync -a --ignore-existing deck:homebrew/themes/ "$hb/themes/"
-  rsync -a --ignore-existing deck:homebrew/settings/ "$hb/settings/"
+# timeouts: a sleeping Deck can accept the connection and never answer, which hung setup here
+if timeout 10 ssh -o BatchMode=yes -o ConnectTimeout=5 deck true 2>/dev/null &&
+   timeout 300 rsync -a --timeout=30 --ignore-existing deck:homebrew/themes/ "$hb/themes/" &&
+   timeout 300 rsync -a --timeout=30 --ignore-existing deck:homebrew/settings/ "$hb/settings/"; then
+  :
 else
-  echo "    Deck not reachable: themes and plugin settings not copied"
+  echo "    Deck didn't answer: themes and plugin settings not copied (re-run ~/steam/setup.sh when it's awake)"
 fi
 # Steam opens CEF remote debugging (localhost only) when this file exists; Decky injects through it. Takes effect on
 # Steam's next start (gaming-mode restarts Steam anyway).
