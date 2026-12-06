@@ -59,6 +59,9 @@ for _ in $(seq 120); do pgrep -x partydeck >/dev/null && break; sleep 1; done
 # Meanwhile keep deleting BO3's crash markers: an instance stopped from PartyDeck leaves one, and the next start
 # would ask for safe mode. BO3 reads it only at startup, so deleting it while a game runs is harmless.
 while pgrep -x partydeck >/dev/null; do
+	# Through the running games' overlay mounts: deleting only in the profile (the mount's upper dir) leaves the
+	# mount showing its cached copy, so an instance restarted from EZZ's crash dialog still asked
+	rm -f ~/.local/share/partydeck/tmp/game-*/BlackOps3.start 2>/dev/null
 	find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/BO3/BlackOps3.start" -delete 2>/dev/null
 	sleep 2
 done
