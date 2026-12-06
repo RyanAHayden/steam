@@ -25,6 +25,8 @@ fi
 
 # Stale BO3 crash markers make it start in safe mode (from the old GamingModeLauncher.sh).
 find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/BO3/BlackOps3.start" -delete 2>/dev/null
+# Games run from partydeck/tmp/game-N, so a game looking for ../../workshop (BO3 workshop maps) finds this.
+[ -e ~/.local/share/partydeck/workshop ] || ln -s ../Steam/steamapps/workshop ~/.local/share/partydeck/workshop
 
 # --kwin runs PartyDeck in its own nested KWin. PartyDeck only tiles the game windows there (KWin script) when it
 # thinks it is in Plasma, else they stay hidden behind its "Launching..." screen. SteamOS Gaming Mode sets this already.
