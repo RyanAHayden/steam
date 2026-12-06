@@ -46,9 +46,12 @@ find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/CoD BO3 Zombies/Black
 #   window under the nested KWin while BO2 runs, so the game stays hidden.
 # - Controllers: list only Steam Input pads. Steam wraps every pad in one (a Steam Controller or the Deck's own controls
 #   exist only as one), so each controller shows once. Needs Steam running, as when launched from it.
+# - New players get an unused profile (patch 1). Added when missing: a build without the setting (e.g. alpha) drops it.
 f=~/.local/share/partydeck/settings.json
 if [ -f "$f" ]; then
+	grep -q '"auto_assign_profiles"' "$f" || sed -i '1s/{/{\n  "auto_assign_profiles": true,/' "$f"
 	sed -i -e 's/"enable_kwin_script": false/"enable_kwin_script": true/' \
+		-e 's/"auto_assign_profiles": false/"auto_assign_profiles": true/' \
 		-e 's/"gamescope_sdl_backend": false/"gamescope_sdl_backend": true/' \
 		-e "s/\"pad_filter_type\": \"[A-Za-z]*\"/\"pad_filter_type\": \"OnlySteamInput\"/" "$f"
 fi
