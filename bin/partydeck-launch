@@ -5,7 +5,9 @@
 # Same script on the desktop (github.com/RyanAHayden/steam bin/) and the Steam Deck (deck-config partydeck/): keep them identical.
 valve=; [ "$(cat /sys/class/dmi/id/board_vendor 2>/dev/null)" = Valve ] && valve=1
 if [ "$valve" ]; then kind=SteamOS-x86_64.tar.gz app=~/Applications/partydeck/partydeck
-else kind=anylinux-x86_64.AppImage app=~/Applications/partydeck.AppImage; fi
+# The AppImage runs unpacked: run as an AppImage, its files vanish the moment PartyDeck exits, and the
+# fuse-overlayfs helpers it started (from those files) then crash on their way out (SIGBUS core dumps).
+else kind=anylinux-x86_64.AppImage app=~/Applications/partydeck/AppRun; fi
 vf=~/Applications/.partydeck-version  # release asset URL installed (has the tag)
 # the latest/download redirect names the release's tag (no API call, so no rate limit)
 url=$(curl -fsS -m 5 -o /dev/null -w '%{redirect_url}' "https://github.com/RyanAHayden/partydeck-patched/releases/latest/download/partydeck-$kind")
@@ -16,7 +18,8 @@ if [ -n "$url" ] && { [ "$url" != "$(cat "$vf" 2>/dev/null)" ] || [ ! -x "$app" 
 		if [ "$valve" ]; then
 			mkdir "$t/pd" && tar xzf "$t/dl" -C "$t/pd" && rm -rf ~/Applications/partydeck && mv "$t/pd" ~/Applications/partydeck
 		else
-			chmod +x "$t/dl" && mv "$t/dl" "$app"
+			chmod +x "$t/dl" && (cd "$t" && ./dl --appimage-extract >/dev/null) && rm -rf ~/Applications/partydeck &&
+				mv "$(readlink -f "$t/squashfs-root")" ~/Applications/partydeck && rm -f ~/Applications/partydeck.AppImage
 		fi && echo "$url" > "$vf"
 	fi
 	rm -rf "$t"
