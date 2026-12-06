@@ -67,7 +67,8 @@ done
 for _ in $(seq 120); do pgrep -x partydeck >/dev/null && break; sleep 1; done
 # BO2 (Plutonium LAN) has no way to join another instance from its menus. So when one instance starts a match (its log
 # shows the server starting), the others connect to it: the BO2 handlers run partydeck_join.cfg, which execs
-# players/partydeck_connect.cfg twice a second, and this writes the connect there for a moment.
+# players/partydeck_connect.cfg twice a second, and this writes the connect there for a moment. It also runs
+# players/partydeck_players.cfg, which this keeps setting MIN PLAYERS (zombies_minplayers) to the instance count.
 declare -A bo2_starts
 bo2_join() {
 	local p a gd mode log n port o
@@ -79,6 +80,10 @@ bo2_join() {
 	done
 	for gd in "${!dirs[@]}"; do
 		mode=${dirs[$gd]}; log=$gd/plutonium/storage/t6/main/console_$mode.log
+		# Zombies MIN PLAYERS = the instances, so the host waits at the loading screen until all have joined
+		n=0; for o in "${!dirs[@]}"; do [ "${dirs[$o]}" = "$mode" ] && n=$((n + 1)); done
+		o=$gd/plutonium/storage/t6/players/partydeck_players.cfg
+		[ "$(cat "$o" 2>/dev/null)" = "set zombies_minplayers $n" ] || echo "set zombies_minplayers $n" > "$o"
 		n=$(grep -a -c -- '------- Game Initialization -------' "$log" 2>/dev/null)
 		if [ -n "${bo2_starts[$gd]}" ] && [ "${n:-0}" -gt "${bo2_starts[$gd]}" ]; then
 			port=$(grep -a -o 'bound socket to localhost:[0-9]*' "$log" | tail -1 | cut -d: -f2)
