@@ -7,9 +7,10 @@ valve=; [ "$(cat /sys/class/dmi/id/board_vendor 2>/dev/null)" = Valve ] && valve
 if [ "$valve" ]; then kind=SteamOS-x86_64.tar.gz app=~/Applications/partydeck/partydeck
 # Run as an AppImage, never unpacked: the games inherit its Mesa paths (VK_DRIVER_FILES etc.). Under /tmp/.mount_*
 # the games' sandbox (own /tmp) can't see them and uses the system drivers; unpacked under ~/Applications it can,
-# and BO2 (Plutonium) then hangs before opening its window. NO_UNMOUNT keeps the mount after PartyDeck exits (reused
-# next start): unmounted, the fuse-overlayfs helpers it started crash on their way out (SIGBUS core dumps).
-else kind=anylinux-x86_64.AppImage app=~/Applications/partydeck.AppImage; export NO_UNMOUNT=1; fi
+# and BO2 (Plutonium) then hangs before opening its window. Extracted (to /tmp too), not mounted: when PartyDeck exits
+# the mount went away under the fuse-overlayfs helpers it started, which crashed (SIGBUS core dumps); deleted files
+# stay readable for what still has them open. (NO_UNMOUNT instead leaves the mount's process, so Steam shows it running.)
+else kind=anylinux-x86_64.AppImage app=~/Applications/partydeck.AppImage; export APPIMAGE_EXTRACT_AND_RUN=1; fi
 vf=~/Applications/.partydeck-version  # release asset URL installed (has the tag)
 # the latest/download redirect names the release's tag (no API call, so no rate limit)
 url=$(curl -fsS -m 5 -o /dev/null -w '%{redirect_url}' "https://github.com/RyanAHayden/partydeck-patched/releases/latest/download/partydeck-$kind")
@@ -60,6 +61,36 @@ app_pid=$!
 # Steam's "Exit game" signals this script, not PartyDeck: pass it on.
 trap 'kill $app_pid 2>/dev/null; pkill -f "kwin_wayland .*--exit-with-session.*partydeck"; exit 0' TERM INT HUP
 for _ in $(seq 120); do pgrep -x partydeck >/dev/null && break; sleep 1; done
+# BO2 (Plutonium LAN) has no way to join another instance from its menus. So when one instance starts a match (its log
+# shows the server starting), the others connect to it: the BO2 handlers run partydeck_join.cfg, which execs
+# players/partydeck_connect.cfg twice a second, and this writes the connect there for a moment.
+declare -A bo2_starts
+bo2_join() {
+	local p a gd mode log n port o
+	local -A dirs=()
+	for p in $(pgrep -f '^S:.plutonium.plutonium-bootstrapper-win32.exe t6(zm|mp) '); do
+		mapfile -d '' a < /proc/$p/cmdline 2>/dev/null || continue
+		mode=${a[1]#t6}; gd=${a[2]#Z:}; gd=${gd//\\//}  # Z:\home\...\tmp\game-N
+		[ -d "$gd" ] && dirs[$gd]=$mode
+	done
+	for gd in "${!dirs[@]}"; do
+		mode=${dirs[$gd]}; log=$gd/plutonium/storage/t6/main/console_$mode.log
+		n=$(grep -a -c -- '------- Game Initialization -------' "$log" 2>/dev/null)
+		if [ -n "${bo2_starts[$gd]}" ] && [ "${n:-0}" -gt "${bo2_starts[$gd]}" ]; then
+			port=$(grep -a -o 'bound socket to localhost:[0-9]*' "$log" | tail -1 | cut -d: -f2)
+			for o in "${!dirs[@]}"; do
+				# skip one that is in a match already (connected since its last disconnect), e.g. on a map restart
+				[ "$(grep -a -o -E 'Attempting to connect|EXE_[A-Z_]+' "$o/plutonium/storage/t6/main/console_$mode.log" 2>/dev/null |
+					tail -1)" = "Attempting to connect" ] && continue
+				[ "$o" != "$gd" ] && [ "${dirs[$o]}" = "$mode" ] && [ -n "$port" ] &&
+					echo "connect 127.0.0.1:$port; wait 15000" > "$o/plutonium/storage/t6/players/partydeck_connect.cfg"
+			done
+			# Left for 10 s, in case an instance is busy for a moment; the wait holds its loop past that, so it connects once.
+			(sleep 10; rm -f ~/.local/share/partydeck/tmp/game-*/plutonium/storage/t6/players/partydeck_connect.cfg) &
+		fi
+		bo2_starts[$gd]=${n:-0}  # also when a new log (instance restarted) starts lower
+	done
+}
 # Meanwhile keep deleting BO3's crash markers: an instance stopped from PartyDeck leaves one, and the next start
 # would ask for safe mode. BO3 reads it only at startup, so deleting it while a game runs is harmless.
 while pgrep -x partydeck >/dev/null; do
@@ -67,6 +98,7 @@ while pgrep -x partydeck >/dev/null; do
 	# mount showing its cached copy, so an instance restarted from EZZ's crash dialog still asked
 	rm -f ~/.local/share/partydeck/tmp/game-*/BlackOps3.start 2>/dev/null
 	find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/BO3/BlackOps3.start" -delete 2>/dev/null
+	bo2_join
 	sleep 2
 done
 sleep 3
