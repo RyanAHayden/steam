@@ -1,0 +1,16 @@
+#!/bin/sh
+# /usr/bin/steam, from github.com/RyanAHayden/steam (etc/steam, installed by setup.sh). pacman.conf's NoUpgrade keeps
+# it through Steam package updates; a changed upstream version lands as /usr/bin/steam.pacnew. Every way Steam starts
+# ends here (launchers, steam:// links, apps that run /usr/bin/steam), so for Steam alone:
+# - GDK_SCALE=1: Steam's UI is GDK_SCALE x its own Settings > Interface scale (1.25, picked for both LG dual modes),
+#   so the session's GDK_SCALE (2 at 4K) doubled it. Everything else keeps the session's.
+# - extest: Steam fakes the Steam Controller's mouse/keyboard (trackpad, chords) through X11 XTEST, which Hyprland
+#   ignores, so the cursor didn't move; extest turns XTEST into a uinput device. x86_64 build (Steam is 64-bit).
+#   https://github.com/ValveSoftware/steam-for-linux/issues/13185
+lib="$HOME/.local/lib/libextest64.so"
+case ":$LD_PRELOAD:" in
+  *":$lib:"*) ;;
+  *) [ -f "$lib" ] && export LD_PRELOAD="$lib${LD_PRELOAD:+:$LD_PRELOAD}" ;;
+esac
+export GDK_SCALE=1
+exec /usr/lib/steam/steam "$@"

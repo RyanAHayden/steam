@@ -17,7 +17,7 @@ for _ in $(seq 30); do pgrep -x steam >/dev/null || break; sleep 1; done
 
 # The output's size in pixels: Hyprland's 4K at 1.6 is a 2400x1350 window, gamescope draws it at full resolution.
 read -r W H HZ < <(hyprctl monitors -j | jq -r '.[] | select(.focused) | "\(.width) \(.height) \(.refreshRate | floor)"')
-# extest, as steam-launch: Steam's chord mouse (hold Steam + trackpad) is XTEST. gamescope's Xwayland takes it, but
+# extest, as /usr/bin/steam (etc/steam) also adds: Steam's chord mouse (hold Steam + trackpad) is XTEST. gamescope's Xwayland takes it, but
 # nested gamescope shows Hyprland's pointer, which XTEST never moves, so the cursor stayed put; extest makes it a
 # uinput mouse that moves Hyprland's pointer, and gamescope follows that.
 # extest sizes its mouse from Wayland's outputs, which gamescope doesn't offer (it aborted Steam on the first fake
@@ -55,4 +55,4 @@ pgrep -x steam >/dev/null && steam -shutdown >/dev/null 2>&1
 for _ in $(seq 30); do pgrep -x steam >/dev/null || break; sleep 1; done
 flock -u 9
 exec 9>&-
-setsid -f "$HOME/.local/bin/steam-launch" </dev/null >/dev/null 2>&1
+setsid -f steam </dev/null >/dev/null 2>&1

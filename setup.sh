@@ -9,10 +9,17 @@ echo "==> steam: Steam, gamescope, KWin (PartyDeck's nested session)"
 command -v steam >/dev/null || omarchy install gaming steam
 sudo pacman -S --needed --noconfirm gamescope kwin bubblewrap python-evdev jq rsync
 
+echo "==> steam: /usr/bin/steam with GDK_SCALE=1 and extest for Steam alone (etc/steam)"
+sudo install -m755 "$REPO/etc/steam" /usr/bin/steam
+# keep it through Steam package updates (a changed upstream one lands as /usr/bin/steam.pacnew)
+grep -q '^NoUpgrade.*usr/bin/steam' /etc/pacman.conf || sudo sed -i '/^\[options\]/a NoUpgrade = usr/bin/steam' /etc/pacman.conf
+
 echo "==> steam: scripts and launchers (links into ~/.local/bin, ~/.local/share/applications)"
 mkdir -p ~/.local/bin ~/.local/share/applications ~/.config/systemd/user
 ln -sfn "$REPO"/bin/* ~/.local/bin/
 ln -sfn "$REPO"/applications/* ~/.local/share/applications/
+# links to files this repo no longer has (steam-launch, its steam.desktop copy)
+find ~/.local/bin ~/.local/share/applications -maxdepth 1 -xtype l -lname "$REPO/*" -delete
 # Steam shortcuts made while these lived in dotfiles point at ~/bin. Steam rewrites shortcuts.vdf on exit, so only
 # while it's closed. ponytail: one-off migration, delete once no machine has the old paths.
 if ! pgrep -x steam >/dev/null; then
@@ -23,7 +30,7 @@ elif grep -qs "$HOME/bin/\(partydeck-launch\|gaming-mode\)" ~/.local/share/Steam
   echo "    a Steam shortcut still runs ~/bin/...: quit Steam and re-run ~/steam/setup.sh"
 fi
 
-echo "==> steam: extest (Steam Controller cursor on Hyprland, preloaded by steam-launch and gaming-mode)"
+echo "==> steam: extest (Steam Controller cursor on Hyprland, preloaded by /usr/bin/steam (etc/steam) and gaming-mode)"
 # x86_64 build: the Steam client is 64-bit, and AUR lib32-extest is 32-bit only; the repo pins i686 in .cargo/config.toml
 if [ ! -f ~/.local/lib/libextest64.so ]; then
   command -v cargo >/dev/null || sudo pacman -S --needed --noconfirm rust
