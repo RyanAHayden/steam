@@ -30,7 +30,7 @@ x86_64 only. The Steam Deck is set up by [deck-config](https://github.com/RyanAH
 - `bin/steamos-session-select`: Steam's "Switch to Desktop" calls this. Here it just closes Steam, which ends
   Gaming Mode.
 - `bin/gamepad-stay-awake` (started by dotfiles `.config/hypr/autostart.lua`): keeps Omarchy's stay-awake on while
-  a gamepad is in use, and opens Gaming Mode when a pad's Guide/Steam button is pressed.
+  a gamepad is in use, and opens Gaming Mode when a pad's Guide/Steam button is pressed (on release; Guide + right stick up/down sets display brightness instead).
   `gamepad-stay-awake --test` runs its self-check.
 - `bin/partydeck-launch`: starts PartyDeck (splitscreen). It first updates PartyDeck to the newest
   [partydeck-patched](https://github.com/RyanAHayden/partydeck-patched) release, and pins the settings these machines

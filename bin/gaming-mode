@@ -41,8 +41,9 @@ lib="$HOME/.local/lib/libextest64.so"
   fi
   seen=1 pfs=$fs ptitle=$title
 done >/dev/null &)
+# --mangoapp: the Quick Access menu's Performance Overlay is drawn by mangoapp, which gamescope starts only with it.
 LD_PRELOAD="${lib}${LD_PRELOAD:+:$LD_PRELOAD}" EXTEST_SIZE="${W:-3840}x${H:-2160}" \
-  gamescope -e -f -W "${W:-3840}" -H "${H:-2160}" -w "${W:-3840}" -h "${H:-2160}" -r "${HZ:-60}" \
+  gamescope -e -f --mangoapp -W "${W:-3840}" -H "${H:-2160}" -w "${W:-3840}" -h "${H:-2160}" -r "${HZ:-60}" \
   -- steam -gamepadui -steamos3 -steampal
 echo "=== $(date) gamescope exited $?"
 # steam.sh respawns Steam with -gamepadui on Hyprland's display once gamescope is gone: windowless, it believes

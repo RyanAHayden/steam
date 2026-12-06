@@ -5,6 +5,8 @@
 # Also: a pad's Guide (Steam/Xbox) button opens Gaming Mode (bin/gaming-mode) while it isn't running, as it
 # opened Big Picture before. The 2026 puck's Steam button comes from Steam's own log (GUIDE_LOG): desktop Steam logs
 # every press but opens Big Picture only while one of its windows is focused.
+# Guide held + right stick up/down steps display brightness (DDC script, serialized there); a Guide press used for
+# that doesn't open Gaming Mode, so evdev pads open it on Guide release.
 # Ours when FLAG holds MARK; a manual toggle (touch) leaves it empty, so we never remove the user's.
 import os, select, signal, subprocess, sys, time
 import evdev
@@ -17,6 +19,10 @@ FLAG = os.path.expanduser("~/.local/state/omarchy/indicators/stay-awake")
 MARK = "gamepad"  # bar-status.sh awake reads this too
 GUIDE_LOG = os.path.expanduser("~/.local/share/Steam/logs/controller_ui.txt")
 GUIDE_LINE = "Guide button sent to JS"
+BRIGHT_STEP = 5      # percent per tick
+BRIGHT_REPEAT = 0.2  # seconds between ticks while the stick stays pushed
+BRIGHT_PUSH = 0.5    # fraction of the stick's half-range that counts as pushed
+BRIGHT_CMD = os.path.expanduser("~/bin/omarchy-brightness-display")  # dotfiles' DDC version, not Omarchy's
 STEAM_SETTLE = 45  # seconds after Steam starts before its GUIDE_LINEs count (it logs a burst ~25 s in, unpressed)
 
 
@@ -52,8 +58,20 @@ def puck_hidraws():
             pass
 
 
-def guide_pressed(events):
-    return any(ev.type == e.EV_KEY and ev.code == e.BTN_MODE and ev.value == 1 for ev in events)
+def stick_push(value, axis):
+    """-1..1 deflection of an axis from rest (evdev Y: negative = up)."""
+    lo, hi, rest = axis
+    return (value - rest) / ((hi - lo) / 2)
+
+
+def bright_step(push):
+    """Brightness step for a right-stick Y deflection, 0 if not pushed far enough."""
+    return 0 if abs(push) < BRIGHT_PUSH else (BRIGHT_STEP if push < 0 else -BRIGHT_STEP)
+
+
+def change_brightness(step):
+    subprocess.Popen([BRIGHT_CMD, f"{step:+d}"], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def open_gaming_mode():
@@ -145,6 +163,10 @@ def main():
     # -inf, not 0: monotonic counts from boot, so 0 looked like "pad used just now" right after login
     last, held, next_scan = float("-inf"), False, 0.0
     guide_log = LogTail(GUIDE_LOG)
+    guide = {}      # evdev pad fd -> True once its held Guide changed brightness (no Gaming Mode on release)
+    ry = {}         # evdev pad fd -> right stick Y deflection
+    next_bright = 0.0
+    last_evguide = float("-inf")  # Steam logs these presses too; the evdev path owns them
     try:
         while True:
             now = time.monotonic()
@@ -177,7 +199,7 @@ def main():
                         d.close()
                 next_scan = now + POLL
 
-            for fd in select.select(list(pads), [], [], POLL)[0]:
+            for fd in select.select(list(pads), [], [], 0.05 if guide else POLL)[0]:
                 d, axes = pads[fd]
                 try:
                     if axes is None:  # puck hidraw: drain everything queued (~200 reports/s)
@@ -191,20 +213,35 @@ def main():
                     else:
                         events = list(d.read())
                         hit = any(moved(ev.type, ev.value, axes.get(ev.code)) for ev in events)
-                        if guide_pressed(events):
-                            open_gaming_mode()
+                        for ev in events:
+                            if ev.type == e.EV_KEY and ev.code == e.BTN_MODE:
+                                last_evguide = time.monotonic()
+                                if ev.value == 1:
+                                    guide[fd] = False
+                                elif ev.value == 0 and fd in guide and not guide.pop(fd):
+                                    open_gaming_mode()
+                            elif ev.type == e.EV_ABS and ev.code == e.ABS_RY and e.ABS_RY in axes:
+                                ry[fd] = stick_push(ev.value, axes[e.ABS_RY])
                     if hit:
                         last = time.monotonic()
                 except OSError:  # unplugged; next scan reopens it if it comes back
                     del pads[fd]
+                    guide.pop(fd, None); ry.pop(fd, None)
                     seen.discard(d if axes is None else d.path)
                     os.close(fd) if axes is None else d.close()
+
+            for fd in guide:
+                step = bright_step(ry.get(fd, 0))
+                if step and time.monotonic() >= next_bright:
+                    change_brightness(step)
+                    guide[fd] = True
+                    next_bright = time.monotonic() + BRIGHT_REPEAT
 
             # ponytail: polled each pass (puck reports wake the loop ~200/s while held, else every POLL s)
             # Only with real pad input just now: Steam also logs GUIDE_LINE unpressed (at start, past STEAM_SETTLE,
             # and while shutting down), and Gaming Mode then brings desktop Steam back when it closes.
             if (any(GUIDE_LINE in l for l in guide_log.lines()) and time.monotonic() - last < 3
-                    and not steam_starting() and not in_game()):
+                    and time.monotonic() - last_evguide > 3 and not steam_starting() and not in_game()):
                 open_gaming_mode()
 
             if held and not ours():
@@ -229,9 +266,9 @@ if __name__ == "__main__":
         assert not moved(e.EV_ABS, 5, trig) and moved(e.EV_ABS, 200, trig)
         assert not moved(e.EV_ABS, 0, hat) and moved(e.EV_ABS, -1, hat)
         assert not moved(e.EV_SYN, 0, None)
-        from evdev import InputEvent
-        assert guide_pressed([InputEvent(0, 0, e.EV_KEY, e.BTN_MODE, 1)])
-        assert not guide_pressed([InputEvent(0, 0, e.EV_KEY, e.BTN_MODE, 0), InputEvent(0, 0, e.EV_KEY, e.BTN_SOUTH, 1)])
+        assert bright_step(stick_push(-32768, stick)) == BRIGHT_STEP     # up = brighter
+        assert bright_step(stick_push(32767, stick)) == -BRIGHT_STEP
+        assert bright_step(stick_push(8000, stick)) == 0                 # small push / drift
         idle = bytes.fromhex("42bb0000000000000000" "8eff95020101cd01" "000000000000000000000000" "b36234d2")
         assert not puck_active(idle) and not puck_active(b"\x7b" + bytes(12))
         assert puck_active(idle[:3] + b"\x14" + idle[4:])                    # button
