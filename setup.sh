@@ -17,7 +17,7 @@ ln -sfn "$REPO"/applications/* ~/.local/share/applications/
 # while it's closed. ponytail: one-off migration, delete once no machine has the old paths.
 if ! pgrep -x steam >/dev/null; then
   for f in ~/.local/share/Steam/userdata/*/config/shortcuts.vdf; do
-    [ -f "$f" ] && sed -i "s|$HOME/bin/\(partydeck-launch\|gaming-mode\)|$HOME/.local/bin/\1|g" "$f"
+    [ -f "$f" ] && sed -i "s#$HOME/bin/\(partydeck-launch\|gaming-mode\)#$HOME/.local/bin/\1#g" "$f"
   done
 elif grep -qs "$HOME/bin/\(partydeck-launch\|gaming-mode\)" ~/.local/share/Steam/userdata/*/config/shortcuts.vdf; then
   echo "    a Steam shortcut still runs ~/bin/...: quit Steam and re-run ~/steam/setup.sh"
