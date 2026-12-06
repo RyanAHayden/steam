@@ -37,16 +37,18 @@ def moved(etype, value, axis):
 
 def puck_active(report):
     """Steam Controller puck (28de:1304) hidraw input report 0x42: buttons at bytes 2-9, sticks/triggers/pads
-    at 18-29, all exactly 0 at rest (firmware deadzone). Bytes 10-17 are IMU noise, ignored.
+    at 18-29 are 0 at rest. Sticks are int16 at 10-17 (see puck_state), left one drifts, so the touch bit
+    (byte 4 0x10) is what catches stick use.
     Needed because its evdev nodes are lizard-mode kbd/mouse and Steam's 360 vpad only fires in games."""
     return report[:1] == b"\x42" and any(report[2:10] + report[18:30])
 
 
 def puck_state(report):
     """(Steam button held, right stick Y as -1..1 with negative = up like evdev) from a puck report 0x42.
-    Steam = byte 5 bit 0x10 (0x20 there is a thumb on the capacitive stick); right stick X/Y = int16 at 24/26."""
-    y = int.from_bytes(report[26:28], "little", signed=True)
-    return bool(report[5] & 0x10), -y / 32767
+    Steam = byte 4 bit 0x01 (0x10 there is a thumb on the capacitive right stick); left stick X/Y = int16 at 10/12,
+    right at 14/16, up positive. Mapped from captures 2026-12-06."""
+    y = int.from_bytes(report[16:18], "little", signed=True)
+    return bool(report[4] & 0x01), -y / 32767
 
 
 def puck_hidraws():
@@ -237,8 +239,8 @@ if __name__ == "__main__":
         assert not puck_active(idle) and not puck_active(b"\x7b" + bytes(12))
         assert puck_active(idle[:3] + b"\x14" + idle[4:])                    # button
         assert puck_active(idle[:18] + b"\xfe\x96" + idle[20:])            # stick
-        assert puck_state(idle) == (False, 0)
-        pushed = idle[:5] + b"\x30" + idle[6:26] + (30000).to_bytes(2, "little", signed=True) + idle[28:]
+        assert not puck_state(idle)[0] and bright_step(puck_state(idle)[1]) == 0
+        pushed = idle[:4] + b"\x11" + idle[5:16] + (30000).to_bytes(2, "little", signed=True) + idle[18:]
         down, y = puck_state(pushed); assert down and bright_step(y) == BRIGHT_STEP   # Steam + stick up
         assert is_uinput("/sys/devices/virtual/input/input39/event20")
         assert not is_uinput("/sys/devices/virtual/misc/uhid/0005:045E:02E0.001C/input/input49/event21")
