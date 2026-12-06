@@ -13,8 +13,8 @@ x86_64 only. The Steam Deck is set up by [deck-config](https://github.com/RyanAH
   `~/.local/lib/libextest64.so`
 - installs or updates PartyDeck (`partydeck-launch --update`)
 - installs Decky Loader to `~/homebrew` and runs it as a user service (`systemd/decky.service`). It also installs
-  the plugins in `decky-plugins.txt` from the Decky store, and copies CSS Loader themes and plugin settings from the
-  Deck if `ssh deck` works. Then it creates `~/.steam/steam/.cef-enable-remote-debugging`.
+  the plugins in `decky-plugins.txt` from the Decky store. Then it creates `~/.steam/steam/.cef-enable-remote-debugging`.
+  Themes and plugin settings are the desktop's own, set up in Decky here (separate from the Deck's).
 
 ## Pieces
 

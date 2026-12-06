@@ -7,7 +7,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 echo "==> steam: Steam, gamescope, KWin (PartyDeck's nested session)"
 # Omarchy's installer picks the GPU's lib32 drivers first; it starts Steam once when done
 command -v steam >/dev/null || omarchy install gaming steam
-sudo pacman -S --needed --noconfirm gamescope kwin bubblewrap python-evdev jq rsync
+sudo pacman -S --needed --noconfirm gamescope kwin bubblewrap python-evdev jq
 
 echo "==> steam: /usr/bin/steam with GDK_SCALE=1 and extest for Steam alone (etc/steam)"
 sudo install -m755 "$REPO/etc/steam" /usr/bin/steam
@@ -75,16 +75,6 @@ for name in want:
     zipfile.ZipFile(io.BytesIO(data)).extractall(sys.argv[2])
     print(f"    {name} {v['name']}")
 EOF
-# CSS Loader themes and plugin settings (SteamGridDB's key, TabMaster's tabs) are personal: copied from the Deck when
-# it answers, never over what's here
-# timeouts: a sleeping Deck can accept the connection and never answer, which hung setup here
-if timeout 10 ssh -o BatchMode=yes -o ConnectTimeout=5 deck true 2>/dev/null &&
-   timeout 300 rsync -a --timeout=30 --ignore-existing deck:homebrew/themes/ "$hb/themes/" &&
-   timeout 300 rsync -a --timeout=30 --ignore-existing deck:homebrew/settings/ "$hb/settings/"; then
-  :
-else
-  echo "    Deck didn't answer: themes and plugin settings not copied (re-run ~/steam/setup.sh when it's awake)"
-fi
 # Steam opens CEF remote debugging (localhost only) when this file exists; Decky injects through it. Takes effect on
 # Steam's next start (gaming-mode restarts Steam anyway).
 touch ~/.steam/steam/.cef-enable-remote-debugging 2>/dev/null || echo "    no ~/.steam/steam yet: start Steam once, re-run"
