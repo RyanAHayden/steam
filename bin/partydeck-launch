@@ -59,7 +59,11 @@ fi
 "$app" "$@" &
 app_pid=$!
 # Steam's "Exit game" signals this script, not PartyDeck: pass it on.
-trap 'kill $app_pid 2>/dev/null; pkill -f "kwin_wayland .*--exit-with-session.*partydeck"; exit 0' TERM INT HUP
+# Logged: once a stray signal here took the whole session down (KWin killed, games aborted), sender unknown.
+for s in TERM INT HUP; do
+	trap "echo \"\$(date '+%F %T') SIG$s\" >> ~/.local/state/partydeck-launch.log
+		kill \$app_pid 2>/dev/null; pkill -f 'kwin_wayland .*--exit-with-session.*partydeck'; exit 0" $s
+done
 for _ in $(seq 120); do pgrep -x partydeck >/dev/null && break; sleep 1; done
 # BO2 (Plutonium LAN) has no way to join another instance from its menus. So when one instance starts a match (its log
 # shows the server starting), the others connect to it: the BO2 handlers run partydeck_join.cfg, which execs
