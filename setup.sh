@@ -53,14 +53,16 @@ python3 -I - "$REPO/decky-plugins.txt" "$hb/plugins" <<'EOF'
 import glob, hashlib, io, json, sys, urllib.request, zipfile
 want = [l.strip() for l in open(sys.argv[1]) if l.strip() and not l.startswith("#")]
 have = {json.load(open(p)).get("name") for p in glob.glob(sys.argv[2] + "/*/plugin.json")}
-store = {p["name"]: p for p in json.load(urllib.request.urlopen("https://plugins.deckbrew.xyz/plugins"))}
+# the store's CDN refuses Python's default User-Agent (403)
+get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "decky-setup"})).read()
+store = {p["name"]: p for p in json.loads(get("https://plugins.deckbrew.xyz/plugins"))}
 for name in want:
     if name in have:
         continue
     if name not in store:
         print(f"    {name}: not in the Decky store"); continue
     v = store[name]["versions"][0]
-    data = urllib.request.urlopen(f"https://cdn.tzatzikiweeb.moe/file/steam-deck-homebrew/versions/{v['hash']}.zip").read()
+    data = get(f"https://cdn.tzatzikiweeb.moe/file/steam-deck-homebrew/versions/{v['hash']}.zip")
     if hashlib.sha256(data).hexdigest() != v["hash"]:
         print(f"    {name}: download doesn't match the store's hash, skipped"); continue
     zipfile.ZipFile(io.BytesIO(data)).extractall(sys.argv[2])
