@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+# Hold Omarchy's stay-awake while any gamepad is in use; release after QUIET seconds.
+# Hyprland's idle tracking ignores gamepads, so the screensaver/lock fired mid-game.
+# The idle service watches FLAG, so touching/removing it is the whole interface.
+# Also: a pad's Guide (Steam/Xbox) button opens Gaming Mode (bin/gaming-mode) while it isn't running, as it
+# opened Big Picture before. The 2026 puck's Steam button comes from Steam's own log (GUIDE_LOG): desktop Steam logs
+# every press but opens Big Picture only while one of its windows is focused.
+# Ours when FLAG holds MARK; a manual toggle (touch) leaves it empty, so we never remove the user's.
+import os, select, signal, subprocess, sys, time
+import evdev
+from evdev import ecodes as e
+
+QUIET = 60       # seconds of no controller input before idle is allowed again
+DEADZONE = 0.15  # fraction of axis range; ignores stick drift
+POLL = 2         # seconds between /dev/input hotplug checks
+FLAG = os.path.expanduser("~/.local/state/omarchy/indicators/stay-awake")
+MARK = "gamepad"  # bar-status.sh awake reads this too
+GUIDE_LOG = os.path.expanduser("~/.local/share/Steam/logs/controller_ui.txt")
+GUIDE_LINE = "Guide button sent to JS"
+STEAM_SETTLE = 45  # seconds after Steam starts before its GUIDE_LINEs count (it logs a burst ~25 s in, unpressed)
+
+
+def moved(etype, value, axis):
+    """axis = (min, max, rest) for EV_ABS, None otherwise. rest = value at open
+    (sticks rest centered, triggers rest at min)."""
+    if etype == e.EV_KEY:
+        return True
+    if etype != e.EV_ABS or axis is None:
+        return False
+    lo, hi, rest = axis
+    span = hi - lo
+    if span <= 2:  # d-pad hats: -1/0/1
+        return value != 0
+    return abs(value - rest) > span * DEADZONE
+
+
+def puck_active(report):
+    """Steam Controller puck (28de:1304) hidraw input report 0x42: buttons at bytes 2-9, sticks/triggers/pads
+    at 18-29, all exactly 0 at rest (firmware deadzone). Bytes 10-17 are IMU noise, ignored.
+    Needed because its evdev nodes are lizard-mode kbd/mouse and Steam's 360 vpad only fires in games."""
+    return report[:1] == b"\x42" and any(report[2:10] + report[18:30])
+
+
+def puck_hidraws():
+    # ponytail: only the 2026 puck; add other Valve PIDs when one shows up (report layouts differ)
+    for dev in os.listdir("/sys/class/hidraw"):
+        try:
+            with open(f"/sys/class/hidraw/{dev}/device/uevent") as f:
+                if "HID_ID=0003:000028DE:00001304" in f.read():
+                    yield f"/dev/{dev}"
+        except OSError:
+            pass
+
+
+def guide_pressed(events):
+    return any(ev.type == e.EV_KEY and ev.code == e.BTN_MODE and ev.value == 1 for ev in events)
+
+
+def open_gaming_mode():
+    # gaming-mode takes its own lock, so a second press while it starts does nothing
+    subprocess.Popen([os.path.expanduser("~/.local/bin/gaming-mode")], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def steam_starting():
+    """True while the newest steam process is younger than STEAM_SETTLE: its startup burst of GUIDE_LINE would
+    otherwise reopen Gaming Mode right after gaming-mode brings desktop Steam back."""
+    pid = subprocess.run(["pgrep", "-n", "-x", "steam"], capture_output=True, text=True).stdout.strip()
+    if not pid:
+        return True  # between the stop/start cycles Steam runs through while it starts or updates
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            start = int(f.read().rsplit(")", 1)[1].split()[19]) / os.sysconf("SC_CLK_TCK")
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0]) - start < STEAM_SETTLE
+    except (OSError, ValueError, IndexError):
+        return False
+
+
+def in_game():
+    # Steam runs every game under its reaper; the Steam button there is the game's overlay, and gaming-mode
+    # would shut Steam (and the game) down
+    return subprocess.run(["pgrep", "-f", "reaper SteamLaunch"], stdout=subprocess.DEVNULL).returncode == 0
+
+
+class LogTail:
+    """New lines of a file Steam rewrites at each start (reopened when its inode changes or it shrinks)."""
+    def __init__(self, path):
+        self.path, self.f, self.ino = path, None, None
+
+    def lines(self):
+        try:
+            st = os.stat(self.path)
+        except FileNotFoundError:
+            return []
+        if self.f is None or st.st_ino != self.ino or st.st_size < self.f.tell():
+            fresh = self.f is None  # first open: skip what's already there
+            if self.f:
+                self.f.close()
+            self.f, self.ino = open(self.path, errors="replace"), st.st_ino
+            if fresh:
+                self.f.seek(0, os.SEEK_END)
+        return self.f.readlines()
+
+
+def is_uinput(syspath):
+    return "/devices/virtual/input/" in syspath
+
+
+def ours():
+    try:
+        with open(FLAG) as f:
+            return f.read().strip() == MARK
+    except FileNotFoundError:
+        return False
+
+
+def hold():
+    """Create FLAG only if absent (O_EXCL: can't clobber a manual set). True if we now hold it."""
+    os.makedirs(os.path.dirname(FLAG), exist_ok=True)
+    try:
+        fd = os.open(FLAG, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+    except FileExistsError:
+        return False
+    os.write(fd, MARK.encode())
+    os.close(fd)
+    return True
+
+
+def release():
+    if ours():  # never remove a stay-awake the user set
+        try:
+            os.unlink(FLAG)
+        except FileNotFoundError:
+            pass
+
+
+def main():
+    release()  # clean up after a previous run that was killed while holding
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
+
+    pads = {}      # fd -> (device, {abs code: (min, max)})
+    seen = set()   # every /dev/input path already examined (pad or not)
+    # -inf, not 0: monotonic counts from boot, so 0 looked like "pad used just now" right after login
+    last, held, next_scan = float("-inf"), False, 0.0
+    guide_log = LogTail(GUIDE_LOG)
+    try:
+        while True:
+            now = time.monotonic()
+            if now >= next_scan:  # open only new devices; forget vanished ones
+                paths = set(evdev.list_devices(writable=False))  # pads can be read-only (mask r--)
+                hidraws = set(puck_hidraws())
+                seen &= paths | hidraws
+                for path in hidraws - seen:
+                    seen.add(path)
+                    try:
+                        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                    except OSError:
+                        continue
+                    pads[fd] = (path, None)
+                for path in paths - seen:
+                    seen.add(path)
+                    try:
+                        d = evdev.InputDevice(path)
+                    except OSError:
+                        continue
+                    caps = d.capabilities(absinfo=True)
+                    # Skip uinput vpads (bots/tools), except Steam Input's: it only moves when a person does, and a
+                    # Steam Controller/Deck has no other node while Steam owns it. 0x28de = Valve.
+                    # uinput lives under /devices/virtual/input/; Bluetooth pads are uhid (/devices/virtual/misc/uhid/) and real.
+                    virtual = is_uinput(os.path.realpath(f"/sys/class/input/{os.path.basename(path)}"))
+                    virtual = virtual and d.info.vendor != 0x28DE
+                    if e.BTN_SOUTH in caps.get(e.EV_KEY, []) and not virtual:
+                        pads[d.fd] = (d, {c: (i.min, i.max, i.value) for c, i in caps.get(e.EV_ABS, [])})
+                    else:
+                        d.close()
+                next_scan = now + POLL
+
+            for fd in select.select(list(pads), [], [], POLL)[0]:
+                d, axes = pads[fd]
+                try:
+                    if axes is None:  # puck hidraw: drain everything queued (~200 reports/s)
+                        reports = []
+                        while True:
+                            try:
+                                reports.append(os.read(fd, 64))
+                            except BlockingIOError:
+                                break
+                        hit = any(map(puck_active, reports))
+                    else:
+                        events = list(d.read())
+                        hit = any(moved(ev.type, ev.value, axes.get(ev.code)) for ev in events)
+                        if guide_pressed(events):
+                            open_gaming_mode()
+                    if hit:
+                        last = time.monotonic()
+                except OSError:  # unplugged; next scan reopens it if it comes back
+                    del pads[fd]
+                    seen.discard(d if axes is None else d.path)
+                    os.close(fd) if axes is None else d.close()
+
+            # ponytail: polled each pass (puck reports wake the loop ~200/s while held, else every POLL s)
+            # Only with real pad input just now: Steam also logs GUIDE_LINE unpressed (at start, past STEAM_SETTLE,
+            # and while shutting down), and Gaming Mode then brings desktop Steam back when it closes.
+            if (any(GUIDE_LINE in l for l in guide_log.lines()) and time.monotonic() - last < 3
+                    and not steam_starting() and not in_game()):
+                open_gaming_mode()
+
+            if held and not ours():
+                held = False  # user toggled it (off: we retake it below while the pad's in use; on: theirs)
+            active = time.monotonic() - last < QUIET
+            if active and not held:
+                held = hold()
+            elif not active and held:
+                release()
+                held = False
+    finally:
+        if held:
+            release()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--test"]:
+        stick, hat, trig = (-32768, 32767, 0), (-1, 1, 0), (0, 255, 0)
+        assert moved(e.EV_KEY, 1, None)
+        assert not moved(e.EV_ABS, 1200, stick)       # drift
+        assert moved(e.EV_ABS, 20000, stick)
+        assert not moved(e.EV_ABS, 5, trig) and moved(e.EV_ABS, 200, trig)
+        assert not moved(e.EV_ABS, 0, hat) and moved(e.EV_ABS, -1, hat)
+        assert not moved(e.EV_SYN, 0, None)
+        from evdev import InputEvent
+        assert guide_pressed([InputEvent(0, 0, e.EV_KEY, e.BTN_MODE, 1)])
+        assert not guide_pressed([InputEvent(0, 0, e.EV_KEY, e.BTN_MODE, 0), InputEvent(0, 0, e.EV_KEY, e.BTN_SOUTH, 1)])
+        idle = bytes.fromhex("42bb0000000000000000" "8eff95020101cd01" "000000000000000000000000" "b36234d2")
+        assert not puck_active(idle) and not puck_active(b"\x7b" + bytes(12))
+        assert puck_active(idle[:3] + b"\x14" + idle[4:])                    # button
+        assert puck_active(idle[:18] + b"\xfe\x96" + idle[20:])            # stick
+        assert is_uinput("/sys/devices/virtual/input/input39/event20")
+        assert not is_uinput("/sys/devices/virtual/misc/uhid/0005:045E:02E0.001C/input/input49/event21")
+        import tempfile
+        log = os.path.join(tempfile.mkdtemp(), "controller_ui.txt")
+        open(log, "w").write("old " + GUIDE_LINE + "\n")
+        t = LogTail(log); assert t.lines() == []                       # existing lines skipped
+        open(log, "a").write(GUIDE_LINE + "\n"); assert GUIDE_LINE in t.lines()[0]
+        os.unlink(log); open(log, "w").write(GUIDE_LINE + "\n")       # Steam restart: new file
+        assert GUIDE_LINE in t.lines()[0]
+        FLAG = os.path.join(tempfile.mkdtemp(), "stay-awake")
+        assert hold() and ours() and not hold()   # second hold doesn't double-claim
+        release(); assert not os.path.exists(FLAG)
+        open(FLAG, "w").close()                   # manual set
+        assert not hold() and not ours()
+        release(); assert os.path.exists(FLAG)    # manual survives our release
+        print("ok")
+    else:
+        main()

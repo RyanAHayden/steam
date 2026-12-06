@@ -1,0 +1,10 @@
+# Decky plugins setup.sh installs from the store (plugins.deckbrew.xyz), by store name. Decky updates them itself.
+# Not here: the Deck-only ones (vibrantDeck, volume-boost, Bluetooth, Lossless Scaling, EmuDecky, Decky-Framegen).
+CSS Loader
+TabMaster
+Music Control
+Volume Mixer
+SteamGridDB
+ProtonDB Badges
+IsThereAnyDeal for Deck
+Tailscale Control

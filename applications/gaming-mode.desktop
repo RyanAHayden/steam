@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Gaming Mode
+Comment=Steam Big Picture in gamescope, like the Steam Deck
+Exec=gaming-mode
+Icon=steam
+Type=Application
+Categories=Game;

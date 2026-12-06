@@ -1,0 +1,5 @@
+#!/bin/bash
+# Steam's "Switch to Desktop" in Gaming Mode (-steamos3) runs `steamos-session-select plasma`, which SteamOS has and
+# this machine didn't, so the button hung. On the desktop's Gaming Mode (bin/gaming-mode) desktop is just "Steam
+# exits": gamescope ends with it, and gaming-mode brings back desktop Steam.
+steam -shutdown >/dev/null 2>&1 &

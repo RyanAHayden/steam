@@ -1,0 +1,15 @@
+# Decky Loader (plugins in Steam's Quick Access menu) for the desktop Gaming Mode (bin/gaming-mode), as the user:
+# no sudo, so plugins flagged "_root" (EmuDecky, Lossless Scaling) won't work. It reaches Steam's UI over CEF
+# remote debugging (localhost:8080), which ~/.steam/steam/.cef-enable-remote-debugging turns on (setup.sh).
+[Unit]
+Description=Decky Loader
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/homebrew/services/PluginLoader
+WorkingDirectory=%h/homebrew/services
+Environment=UNPRIVILEGED_PATH=%h/homebrew PRIVILEGED_PATH=%h/homebrew LOG_LEVEL=INFO
+Restart=always
+
+[Install]
+WantedBy=graphical-session.target

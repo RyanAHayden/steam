@@ -1,0 +1,65 @@
+#!/bin/bash
+# Launch PartyDeck, first updating it to the newest build from github.com/RyanAHayden/partydeck-patched (official
+# releases with a few fixes, built there by GitHub Actions; see its README). The Deck runs the SteamOS
+# build (~/Applications/partydeck/), everything else the AppImage. --update: install/update only, don't launch.
+# Same script on the desktop (github.com/RyanAHayden/steam bin/) and the Steam Deck (deck-config partydeck/): keep them identical.
+valve=; [ "$(cat /sys/class/dmi/id/board_vendor 2>/dev/null)" = Valve ] && valve=1
+if [ "$valve" ]; then kind=SteamOS-x86_64.tar.gz app=~/Applications/partydeck/partydeck
+else kind=anylinux-x86_64.AppImage app=~/Applications/partydeck.AppImage; fi
+vf=~/Applications/.partydeck-version  # release asset URL installed (has the tag)
+# the latest/download redirect names the release's tag (no API call, so no rate limit)
+url=$(curl -fsS -m 5 -o /dev/null -w '%{redirect_url}' "https://github.com/RyanAHayden/partydeck-patched/releases/latest/download/partydeck-$kind")
+if [ -n "$url" ] && { [ "$url" != "$(cat "$vf" 2>/dev/null)" ] || [ ! -x "$app" ]; }; then  # offline: keep what's there
+	echo "partydeck-launch: installing $url"
+	t=$(mktemp -d ~/Applications/.partydeck-XXXXXX)
+	if curl -fsSL -m 900 -o "$t/dl" "$url"; then
+		if [ "$valve" ]; then
+			mkdir "$t/pd" && tar xzf "$t/dl" -C "$t/pd" && rm -rf ~/Applications/partydeck && mv "$t/pd" ~/Applications/partydeck
+		else
+			chmod +x "$t/dl" && mv "$t/dl" "$app"
+		fi && echo "$url" > "$vf"
+	fi
+	rm -rf "$t"
+fi
+[ "$1" = --update ] && exit 0
+
+# Stale BO3 crash markers make it start in safe mode (from the old GamingModeLauncher.sh).
+find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/BO3/BlackOps3.start" -delete 2>/dev/null
+
+# --kwin runs PartyDeck in its own nested KWin. PartyDeck only tiles the game windows there (KWin script) when it
+# thinks it is in Plasma, else they stay hidden behind its "Launching..." screen. SteamOS Gaming Mode sets this already.
+[[ " $* " == *" --kwin "* ]] && export HOMETEST_DESKTOP_SESSION=plasma
+# Inside gamescope (Gaming Mode) the nested KWin must take gamescope's Xwayland: its Wayland backend needs
+# wl_subcompositor, which gamescope doesn't offer, and it crashes. KWin picks Wayland whenever WAYLAND_DISPLAY is set;
+# SteamOS leaves it unset, a gamescope nested in a desktop may not.
+[ -n "$GAMESCOPE_WAYLAND_DISPLAY" ] && unset WAYLAND_DISPLAY
+
+# PartyDeck saves its UI settings back to settings.json, so pin the ones these machines need before every start:
+# - KWin script on (tiles the instances) and gamescope's SDL backend: its Wayland backend keeps unmapping its
+#   window under the nested KWin while BO2 runs, so the game stays hidden.
+# - Controllers: list only Steam Input pads. Steam wraps every pad in one (a Steam Controller or the Deck's own controls
+#   exist only as one), so each controller shows once. Needs Steam running, as when launched from it.
+f=~/.local/share/partydeck/settings.json
+if [ -f "$f" ]; then
+	sed -i -e 's/"enable_kwin_script": false/"enable_kwin_script": true/' \
+		-e 's/"gamescope_sdl_backend": false/"gamescope_sdl_backend": true/' \
+		-e "s/\"pad_filter_type\": \"[A-Za-z]*\"/\"pad_filter_type\": \"OnlySteamInput\"/" "$f"
+fi
+
+[[ " $* " == *" --kwin "* ]] || exec "$app" "$@"
+# The nested KWin (--exit-with-session) can outlive PartyDeck: Steam then still shows it running and the screen
+# stays black ("closing PartyDeck froze"). Once PartyDeck's own process has come and gone, end its KWin.
+"$app" "$@" &
+app_pid=$!
+# Steam's "Exit game" signals this script, not PartyDeck: pass it on.
+trap 'kill $app_pid 2>/dev/null; pkill -f "kwin_wayland .*--exit-with-session.*partydeck"; exit 0' TERM INT HUP
+for _ in $(seq 120); do pgrep -x partydeck >/dev/null && break; sleep 1; done
+# Meanwhile keep deleting BO3's crash markers: an instance stopped from PartyDeck leaves one, and the next start
+# would ask for safe mode. BO3 reads it only at startup, so deleting it while a game runs is harmless.
+while pgrep -x partydeck >/dev/null; do
+	find ~/.local/share/partydeck/profiles/ -path "*/gamesaves/BO3/BlackOps3.start" -delete 2>/dev/null
+	sleep 2
+done
+sleep 3
+pkill -f 'kwin_wayland .*--exit-with-session.*partydeck'
+wait

@@ -1,0 +1,56 @@
+#!/bin/bash
+# Steam's Deck-style gamepad UI in a fullscreen gamescope window on Hyprland ("Gaming Mode", nested). Steam runs once,
+# so the desktop Steam closes first and comes back after. Opened by a pad's Guide
+# button (bin/gamepad-stay-awake); one at a time (the lock), so a press while it runs does nothing. Inside, Steam's overlay and
+# controller focus are gamescope's (it is the compositor there), not Hyprland's, which loses them
+# (steam-for-linux #8640). Started from Steam (a non-Steam shortcut), it outlives Steam's shutdown in its own session.
+if [ -z "$GAMING_MODE_DETACHED" ]; then
+  GAMING_MODE_DETACHED=1 setsid -f "$0" "$@" </dev/null >>"${XDG_STATE_HOME:-$HOME/.local/state}/gaming-mode.log" 2>&1
+  exit 0
+fi
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/gaming-mode.lock"
+flock -n 9 || exit 0
+echo "=== $(date) gaming-mode"
+steam -shutdown >/dev/null 2>&1
+for _ in $(seq 30); do pgrep -x steam >/dev/null || break; sleep 1; done
+
+# The output's size in pixels: Hyprland's 4K at 1.6 is a 2400x1350 window, gamescope draws it at full resolution.
+read -r W H HZ < <(hyprctl monitors -j | jq -r '.[] | select(.focused) | "\(.width) \(.height) \(.refreshRate | floor)"')
+# extest, as steam-launch: Steam's chord mouse (hold Steam + trackpad) is XTEST. gamescope's Xwayland takes it, but
+# nested gamescope shows Hyprland's pointer, which XTEST never moves, so the cursor stayed put; extest makes it a
+# uinput mouse that moves Hyprland's pointer, and gamescope follows that.
+# extest sizes its mouse from Wayland's outputs, which gamescope doesn't offer (it aborted Steam on the first fake
+# input: extest's src/wayland.rs); EXTEST_SIZE (patches/extest-size.patch) gives it gamescope's screen instead.
+lib="$HOME/.local/lib/libextest64.so"
+# No -steamdeck: it opts Steam into the steamdeck_stable client beta and desktop Steam back out, so every switch
+# downloaded the other build and restarted Steam ("Client beta changed" in logs/console-linux.txt).
+# Fullscreen it once it shows: gamescope's -f doesn't stick on Hyprland, and it sets its class only after mapping,
+# so a window rule never matches. gamescope also drops its own fullscreen when what it shows changes (a game exits
+# back to Big Picture): refullscreen only on a drop within 3 s of a title change, so un-fullscreening it yourself
+# (Super+F, same title) stays that way.
+# ponytail: 0.5 s poll for the session's life; a Hyprland event hook if the lag ever shows.
+(n=0; seen=; pfs=; ptitle=; tchg=-9; while sleep 0.5; do
+  read -r fs title < <(hyprctl clients -j | jq -r 'first(.[] | select(.class == "gamescope") | "\(.fullscreen) \(.title)") // empty')
+  if [ -z "$fs" ]; then [ -n "$seen" ] || [ $((n += 1)) -gt 120 ] && break; continue; fi
+  [ -n "$seen" ] && [ "$title" != "$ptitle" ] && tchg=$SECONDS
+  if [ -z "$seen" ] || { [ "$pfs" = 2 ] && [ "$fs" != 2 ] && [ $((SECONDS - tchg)) -le 3 ]; }; then
+    [ -z "$seen" ] && sleep 1
+    hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = "class:^gamescope$" })'
+    fs=2
+  fi
+  seen=1 pfs=$fs ptitle=$title
+done >/dev/null &)
+GDK_SCALE=1 LD_PRELOAD="${lib}${LD_PRELOAD:+:$LD_PRELOAD}" EXTEST_SIZE="${W:-3840}x${H:-2160}" \
+  gamescope -e -f -W "${W:-3840}" -H "${H:-2160}" -w "${W:-3840}" -h "${H:-2160}" -r "${HZ:-60}" \
+  -- steam -gamepadui -steamos3 -steampal
+echo "=== $(date) gamescope exited $?"
+# steam.sh respawns Steam with -gamepadui on Hyprland's display once gamescope is gone: windowless, it believes
+# Big Picture is already up, so the Steam button opens nothing and the window.open hook never fires. Replace it
+# with a normal desktop Steam so the button opens Big Picture -> Gaming Mode again. Not -silent: tray-only
+# Steam drops the button ("No active context" in logs/webhelper_js.txt).
+sleep 3
+steam -shutdown >/dev/null 2>&1
+for _ in $(seq 30); do pgrep -x steam >/dev/null || break; sleep 1; done
+flock -u 9
+exec 9>&-
+setsid -f "$HOME/.local/bin/steam-launch" </dev/null >/dev/null 2>&1

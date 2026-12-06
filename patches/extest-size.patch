@@ -1,0 +1,18 @@
+diff --git i/src/wayland.rs w/src/wayland.rs
+index bee5202..f97391d 100644
+--- i/src/wayland.rs
++++ w/src/wayland.rs
+@@ -24,6 +24,13 @@ struct OutputData {
+ /// Returns the largest dimensions of the detected monitors
+ #[must_use]
+ pub fn get_axes_range() -> DisplaySize {
++    // EXTEST_SIZE=WxH skips Wayland: gamescope's has no xdg-output (and is often not exposed at all)
++    if let Some(size) = std::env::var("EXTEST_SIZE").ok().and_then(|s| {
++        let (w, h) = s.split_once('x')?;
++        Some(DisplaySize { width: w.parse().ok()?, height: h.parse().ok()? })
++    }) {
++        return size;
++    }
+     let conn = Connection::connect_to_env().unwrap();
+     let display = conn.display();
+     let mut queue = conn.new_event_queue();

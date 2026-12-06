@@ -1,0 +1,82 @@
+#!/bin/bash
+# Steam on the Omarchy desktop: Steam, the desktop Gaming Mode, Decky, PartyDeck. Run by dotfiles setup.sh (it asks
+# first), or alone. Safe to re-run. x86_64 only. Run as you; it sudo's what needs it.
+set -euo pipefail
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+echo "==> steam: Steam, gamescope, KWin (PartyDeck's nested session)"
+# Omarchy's installer picks the GPU's lib32 drivers first; it starts Steam once when done
+command -v steam >/dev/null || omarchy install gaming steam
+sudo pacman -S --needed --noconfirm gamescope kwin bubblewrap python-evdev jq rsync
+
+echo "==> steam: scripts and launchers (links into ~/.local/bin, ~/.local/share/applications)"
+mkdir -p ~/.local/bin ~/.local/share/applications ~/.config/systemd/user
+ln -sfn "$REPO"/bin/* ~/.local/bin/
+ln -sfn "$REPO"/applications/* ~/.local/share/applications/
+# Steam shortcuts made while these lived in dotfiles point at ~/bin. Steam rewrites shortcuts.vdf on exit, so only
+# while it's closed. ponytail: one-off migration, delete once no machine has the old paths.
+if ! pgrep -x steam >/dev/null; then
+  for f in ~/.local/share/Steam/userdata/*/config/shortcuts.vdf; do
+    [ -f "$f" ] && sed -i "s|$HOME/bin/\(partydeck-launch\|gaming-mode\)|$HOME/.local/bin/\1|g" "$f"
+  done
+elif grep -qs "$HOME/bin/\(partydeck-launch\|gaming-mode\)" ~/.local/share/Steam/userdata/*/config/shortcuts.vdf; then
+  echo "    a Steam shortcut still runs ~/bin/...: quit Steam and re-run ~/steam/setup.sh"
+fi
+
+echo "==> steam: extest (Steam Controller cursor on Hyprland, preloaded by steam-launch and gaming-mode)"
+# x86_64 build: the Steam client is 64-bit, and AUR lib32-extest is 32-bit only; the repo pins i686 in .cargo/config.toml
+if [ ! -f ~/.local/lib/libextest64.so ]; then
+  command -v cargo >/dev/null || sudo pacman -S --needed --noconfirm rust
+  tmp=$(mktemp -d)
+  git clone -q --depth 1 https://github.com/Supreeeme/extest "$tmp" &&
+    git -C "$tmp" apply "$REPO/patches/extest-size.patch" &&  # EXTEST_SIZE for Gaming Mode (bin/gaming-mode)
+    cargo build -q --release --manifest-path "$tmp/Cargo.toml" --target x86_64-unknown-linux-gnu &&
+    install -Dm755 "$tmp/target/x86_64-unknown-linux-gnu/release/libextest.so" ~/.local/lib/libextest64.so
+  rm -rf "$tmp"
+fi
+
+echo "==> steam: PartyDeck (newest RyanAHayden/partydeck-patched build)"
+mkdir -p ~/Applications
+~/.local/bin/partydeck-launch --update
+
+echo "==> steam: Decky Loader (as you, systemd/decky.service)"
+hb=~/homebrew
+mkdir -p "$hb"/{services,plugins,settings,data,themes,logs}
+# installed once; Decky updates itself after that
+if [ ! -x "$hb/services/PluginLoader" ]; then
+  curl -fsSL -o "$hb/services/PluginLoader.new" \
+    https://github.com/SteamDeckHomebrew/decky-loader/releases/latest/download/PluginLoader
+  chmod +x "$hb/services/PluginLoader.new" && mv "$hb/services/PluginLoader.new" "$hb/services/PluginLoader"
+fi
+# plugins in decky-plugins.txt that aren't installed yet, from the store's newest version
+python3 -I - "$REPO/decky-plugins.txt" "$hb/plugins" <<'EOF'
+import glob, hashlib, io, json, sys, urllib.request, zipfile
+want = [l.strip() for l in open(sys.argv[1]) if l.strip() and not l.startswith("#")]
+have = {json.load(open(p)).get("name") for p in glob.glob(sys.argv[2] + "/*/plugin.json")}
+store = {p["name"]: p for p in json.load(urllib.request.urlopen("https://plugins.deckbrew.xyz/plugins"))}
+for name in want:
+    if name in have:
+        continue
+    if name not in store:
+        print(f"    {name}: not in the Decky store"); continue
+    v = store[name]["versions"][0]
+    data = urllib.request.urlopen(f"https://cdn.tzatzikiweeb.moe/file/steam-deck-homebrew/versions/{v['hash']}.zip").read()
+    if hashlib.sha256(data).hexdigest() != v["hash"]:
+        print(f"    {name}: download doesn't match the store's hash, skipped"); continue
+    zipfile.ZipFile(io.BytesIO(data)).extractall(sys.argv[2])
+    print(f"    {name} {v['name']}")
+EOF
+# CSS Loader themes and plugin settings (SteamGridDB's key, TabMaster's tabs) are personal: copied from the Deck when
+# it answers, never over what's here
+if ssh -o BatchMode=yes -o ConnectTimeout=3 deck true 2>/dev/null; then
+  rsync -a --ignore-existing deck:homebrew/themes/ "$hb/themes/"
+  rsync -a --ignore-existing deck:homebrew/settings/ "$hb/settings/"
+else
+  echo "    Deck not reachable: themes and plugin settings not copied"
+fi
+# Steam opens CEF remote debugging (localhost only) when this file exists; Decky injects through it. Takes effect on
+# Steam's next start (gaming-mode restarts Steam anyway).
+touch ~/.steam/steam/.cef-enable-remote-debugging 2>/dev/null || echo "    no ~/.steam/steam yet: start Steam once, re-run"
+ln -sfn "$REPO/systemd/decky.service" ~/.config/systemd/user/decky.service
+systemctl --user daemon-reload
+systemctl --user enable --now decky.service
