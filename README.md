@@ -17,9 +17,11 @@ x86_64 only. The Steam Deck is set up by [deck-config](https://github.com/RyanAH
 
 ## Pieces
 
-- `bin/steam-launch`: how every desktop launcher starts Steam (SUPER+SHIFT+G, `steam.desktop`). It sets
-  `GDK_SCALE=1` and preloads extest, because Hyprland ignores the XTEST input Steam uses for the Steam Controller's
-  trackpad mouse.
+- `bin/steam-launch`: how every desktop launcher starts Steam (SUPER+SHIFT+G, `steam.desktop`). It preloads
+  extest, because Hyprland ignores the XTEST input Steam uses for the Steam Controller's trackpad mouse.
+- Scale: Steam's UI is `GDK_SCALE` × its own Settings > Interface scale. dotfiles pins the session's `GDK_SCALE`
+  to 1 (`.config/hypr/monitors.lua`), so the Interface scale alone sets it, whatever starts Steam. 1.25 suits both
+  LG dual modes (a bit small at 4K, a bit big at 1080p).
 - `bin/gaming-mode`: "Gaming Mode", Steam's Deck UI (`-gamepadui -steamos3 -steampal`) in fullscreen gamescope.
   It closes desktop Steam first and brings it back afterwards. The Steam button opens it: dotfiles
   `.config/hypr/hyprland.lua` turns a Big Picture window into Gaming Mode, and `gamepad-stay-awake` catches the
