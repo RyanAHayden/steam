@@ -33,22 +33,7 @@ read -r W H HZ < <(hyprctl monitors -j | jq -r '.[] | select(.focused) | "\(.wid
 lib="$HOME/.local/lib/libextest64.so"
 # No -steamdeck: it opts Steam into the steamdeck_stable client beta and desktop Steam back out, so every switch
 # downloaded the other build and restarted Steam ("Client beta changed" in logs/console-linux.txt).
-# Fullscreen it once it shows: gamescope's -f doesn't stick on Hyprland, and it sets its class only after mapping,
-# so a window rule never matches. gamescope also drops its own fullscreen when what it shows changes (a game exits
-# back to Big Picture): refullscreen only on a drop within 3 s of a title change, so un-fullscreening it yourself
-# (Super+F, same title) stays that way.
-# ponytail: 0.5 s poll for the session's life; a Hyprland event hook if the lag ever shows.
-(n=0; seen=; pfs=; ptitle=; tchg=-9; while sleep 0.5; do
-  read -r fs title < <(hyprctl clients -j | jq -r 'first(.[] | select(.class == "gamescope") | "\(.fullscreen) \(.title)") // empty')
-  if [ -z "$fs" ]; then [ -n "$seen" ] || [ $((n += 1)) -gt 120 ] && break; continue; fi
-  [ -n "$seen" ] && [ "$title" != "$ptitle" ] && tchg=$SECONDS
-  if [ -z "$seen" ] || { [ "$pfs" = 2 ] && [ "$fs" != 2 ] && [ $((SECONDS - tchg)) -le 3 ]; }; then
-    [ -z "$seen" ] && sleep 1
-    hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "set", window = "class:^gamescope$" })'
-    fs=2
-  fi
-  seen=1 pfs=$fs ptitle=$title
-done >/dev/null &)
+# Hyprland fullscreens the gamescope window (window.class/title/fullscreen hooks in dotfiles hypr/hyprland.lua).
 # --mangoapp: the Quick Access menu's Performance Overlay is drawn by mangoapp, which gamescope starts only with it.
 LD_PRELOAD="${lib}${LD_PRELOAD:+:$LD_PRELOAD}" EXTEST_SIZE="${W:-3840}x${H:-2160}" \
   gamescope -e -f --mangoapp -W "${W:-3840}" -H "${H:-2160}" -w "${W:-3840}" -h "${H:-2160}" -r "${HZ:-60}" \
