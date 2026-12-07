@@ -10,10 +10,14 @@ if [ -z "$GAMING_MODE_DETACHED" ]; then
 fi
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/gaming-mode.lock"
 flock -n 9 || exit 0
+# Steam counts as running from steam.sh on: a Steam steam.sh is just respawning has no `steam` process yet, and
+# missing it once let Gaming Mode's Steam hand off to it and exit, leaving the windowed Big Picture.
+steam_up() { pgrep -x steam >/dev/null || pgrep -f '/Steam/steam\.sh' >/dev/null; }
+# only when Steam runs: `steam -shutdown` with no Steam starts one (without extest). A Steam still starting may
+# miss it, so ask again every 10 s.
+stop_steam() { for i in $(seq 0 29); do steam_up || return; [ $((i % 10)) = 0 ] && steam -shutdown >/dev/null 2>&1; sleep 1; done; }
 echo "=== $(date) gaming-mode"
-# only when Steam runs: `steam -shutdown` with no Steam starts one (without extest)
-pgrep -x steam >/dev/null && steam -shutdown >/dev/null 2>&1
-for _ in $(seq 30); do pgrep -x steam >/dev/null || break; sleep 1; done
+stop_steam
 # Never let Steam suspend the PC (Settings > Power > Sleep on AC, 0 = Never): it counts only its own input, so it
 # suspended an hour after the last pad press while work ran on the desktop. Set while Steam is down; it rewrites config.vdf on exit.
 cfg="$HOME/.local/share/Steam/config/config.vdf"
@@ -55,9 +59,7 @@ echo "=== $(date) gamescope exited $?"
 # with a normal desktop Steam so the button opens Big Picture -> Gaming Mode again. Not -silent: tray-only
 # Steam drops the button ("No active context" in logs/webhelper_js.txt).
 sleep 3
-# only when Steam runs: `steam -shutdown` with no Steam starts one (without extest)
-pgrep -x steam >/dev/null && steam -shutdown >/dev/null 2>&1
-for _ in $(seq 30); do pgrep -x steam >/dev/null || break; sleep 1; done
+stop_steam
 flock -u 9
 exec 9>&-
 setsid -f steam </dev/null >/dev/null 2>&1
