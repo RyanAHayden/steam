@@ -47,6 +47,10 @@ echo "=== $(date) gamescope exited $?"
 # Steam drops the button ("No active context" in logs/webhelper_js.txt).
 sleep 3
 stop_steam
+# -steamos3 Steam opts into the steamdeck_stable client beta (package/beta) and stages that build (its
+# .manifest) in the background; desktop Steam then installed it on start (8 s "Installing update..." window) and
+# switched back to no beta. Clearing both keeps desktop Steam on its own build: Gaming Mode runs that build too.
+rm -f "$HOME/.local/share/Steam/package/beta" "$HOME/.local/share/Steam/package/steam_client_steamdeck_stable_steamrt64.manifest"
 flock -u 9
 exec 9>&-
 setsid -f steam </dev/null >/dev/null 2>&1
