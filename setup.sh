@@ -86,3 +86,7 @@ echo "==> steam: Remote Play opens Gaming Mode (systemd/remote-play-gaming-mode.
 ln -sfn "$REPO/systemd/remote-play-gaming-mode.service" ~/.config/systemd/user/remote-play-gaming-mode.service
 systemctl --user daemon-reload
 systemctl --user enable --now remote-play-gaming-mode.service
+
+echo "==> steam: Remote Play captures on the dGPU (etc/99-hide-igpu-render.rules)"
+sudo install -m644 "$REPO/etc/99-hide-igpu-render.rules" /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=drm --action=change

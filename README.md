@@ -15,6 +15,8 @@ x86_64 only. The Steam Deck is set up by [deck-config](https://github.com/RyanAH
 - installs Decky Loader to `~/homebrew` and runs it as a user service (`systemd/decky.service`). It also installs
   the plugins in `decky-plugins.txt` from the Decky store. Then it creates `~/.steam/steam/.cef-enable-remote-debugging`.
 - enables `systemd/remote-play-gaming-mode.service`
+- installs `etc/99-hide-igpu-render.rules`: the Radeon 610M iGPU's render node becomes root-only, else Steam's
+  Remote Play captures on it instead of gamescope's GPU and streams audio only
   Themes and plugin settings are the desktop's own, set up in Decky here (separate from the Deck's).
 
 ## Pieces
