@@ -13,4 +13,11 @@ case ":$LD_PRELOAD:" in
   *) [ -f "$lib" ] && export LD_PRELOAD="$lib${LD_PRELOAD:+:$LD_PRELOAD}" ;;
 esac
 export GDK_SCALE=1
+# - -pipewire: desktop Steam on Wayland can't capture video for Remote Play without it (PipewireRequired). It asks
+#   the portal for a screen at start; bin/screen-share-picker answers that one request without a dialog.
+#   Not inside gamescope (Gaming Mode), which is X11 to Steam.
+if [ -z "$GAMESCOPE_WAYLAND_DISPLAY" ] && [ -n "$WAYLAND_DISPLAY" ]; then
+  touch "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/steam-share-autopick"
+  set -- -pipewire "$@"
+fi
 exec /usr/lib/steam/steam "$@"

@@ -14,7 +14,6 @@ x86_64 only. The Steam Deck is set up by [deck-config](https://github.com/RyanAH
 - installs or updates PartyDeck (`partydeck-launch --update`)
 - installs Decky Loader to `~/homebrew` and runs it as a user service (`systemd/decky.service`). It also installs
   the plugins in `decky-plugins.txt` from the Decky store. Then it creates `~/.steam/steam/.cef-enable-remote-debugging`.
-- enables `systemd/remote-play-gaming-mode.service`
 - installs `etc/99-remove-igpu.rules`: removes the Radeon 610M iGPU at boot, else Steam's Remote Play captures
   on it instead of gamescope's GPU and streams audio only
   Themes and plugin settings are the desktop's own, set up in Decky here (separate from the Deck's).
@@ -30,9 +29,10 @@ x86_64 only. The Steam Deck is set up by [deck-config](https://github.com/RyanAH
   It closes desktop Steam first and brings it back afterwards. The Steam button opens it: dotfiles
   `.config/hypr/hyprland.lua` turns a Big Picture window into Gaming Mode, and `gamepad-stay-awake` catches the
   button press. Its log is `~/.local/state/gaming-mode.log`. `applications/gaming-mode.desktop` is its launcher entry.
-- `bin/remote-play-gaming-mode` (`systemd/remote-play-gaming-mode.service`): a Remote Play stream to desktop Steam
-  opens Gaming Mode, since desktop Steam on Hyprland can't capture video (it wants `-pipewire`). The stream drops
-  when desktop Steam closes; connect again from the client.
+- Remote Play: desktop Steam streams on its own. `etc/steam` adds `-pipewire` (Wayland capture) and
+  `bin/screen-share-picker` (dotfiles `hypr/xdph.conf` points the portal at it) picks the focused screen for Steam's
+  request without a dialog. A Proton/umu shortcut must keep Steam's `SteamGameId` (umu's `GAMEID`), or Steam never
+  ties its window to the game and sends audio only.
 - `bin/steamos-session-select`: Steam's "Switch to Desktop" calls this. Here it just closes Steam, which ends
   Gaming Mode.
 - `bin/gamepad-stay-awake` (started by dotfiles `.config/hypr/autostart.lua`): keeps Omarchy's stay-awake on while

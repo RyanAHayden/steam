@@ -82,12 +82,12 @@ ln -sfn "$REPO/systemd/decky.service" ~/.config/systemd/user/decky.service
 systemctl --user daemon-reload
 systemctl --user enable --now decky.service
 
-echo "==> steam: Remote Play opens Gaming Mode (systemd/remote-play-gaming-mode.service)"
-ln -sfn "$REPO/systemd/remote-play-gaming-mode.service" ~/.config/systemd/user/remote-play-gaming-mode.service
-systemctl --user daemon-reload
-systemctl --user enable --now remote-play-gaming-mode.service
 
 echo "==> steam: Remote Play: remove the iGPU (etc/99-remove-igpu.rules)"
 sudo install -m644 "$REPO/etc/99-remove-igpu.rules" /etc/udev/rules.d/
 sudo rm -f /etc/udev/rules.d/99-hide-igpu-render.rules  # the old chmod rule
 echo "    takes effect on the next boot"
+
+# Remote Play from desktop Steam (etc/steam adds -pipewire): bin/screen-share-picker answers Steam's screen request
+# (dotfiles hypr/xdph.conf custom_picker_binary). The old Gaming Mode switch on a stream is gone.
+systemctl --user disable --now remote-play-gaming-mode.service 2>/dev/null; rm -f ~/.config/systemd/user/remote-play-gaming-mode.service

@@ -1,0 +1,13 @@
+#!/bin/bash
+# xdg-desktop-portal-hyprland's picker (dotfiles hypr/xdph.conf custom_picker_binary). Desktop Steam asks for a
+# screen at start for Remote Play (-pipewire, etc/steam) and leaves $XDG_RUNTIME_DIR/steam-share-autopick:
+# that request gets the focused monitor, no dialog, so a Deck can stream with nobody at the PC. Everything
+# else gets the normal picker.
+flag="${XDG_RUNTIME_DIR:-/run/user/$UID}/steam-share-autopick"
+if [ -e "$flag" ]; then
+  rm -f "$flag"
+  mon=$(hyprctl monitors -j | jq -r '(map(select(.focused)) + .)[0].name')
+  echo "[SELECTION]r/screen:$mon"
+  exit 0
+fi
+exec hyprland-preview-share-picker "$@"
