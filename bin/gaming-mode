@@ -36,10 +36,12 @@ lib="$HOME/.local/lib/libextest64.so"
 # Hyprland fullscreens the gamescope window (window.class/title/fullscreen hooks in dotfiles hypr/hyprland.lua).
 # --force-grab-cursor: nested, gamescope locks Hyprland's pointer only while the game hides its cursor, and some
 # games (GTA VI via Larp) never ask, so the mouse did nothing in game. Always relative; gamescope draws the cursor.
+# -pipewire-dmabuf (as SteamOS's session passes it): without it Remote Play never reads gamescope's PipeWire stream
+# and sends audio only.
 # --mangoapp: the Quick Access menu's Performance Overlay is drawn by mangoapp, which gamescope starts only with it.
 LD_PRELOAD="${lib}${LD_PRELOAD:+:$LD_PRELOAD}" EXTEST_SIZE="${W:-3840}x${H:-2160}" \
   gamescope -e -f --force-grab-cursor --mangoapp -W "${W:-3840}" -H "${H:-2160}" -w "${W:-3840}" -h "${H:-2160}" -r "${HZ:-60}" \
-  -- steam -gamepadui -steamos3 -steampal
+  -- steam -gamepadui -steamos3 -steampal -pipewire-dmabuf
 echo "=== $(date) gamescope exited $?"
 # steam.sh respawns Steam with -gamepadui on Hyprland's display once gamescope is gone: windowless, it believes
 # Big Picture is already up, so the Steam button opens nothing and the window.open hook never fires. Replace it
