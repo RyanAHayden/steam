@@ -81,3 +81,8 @@ touch ~/.steam/steam/.cef-enable-remote-debugging 2>/dev/null || echo "    no ~/
 ln -sfn "$REPO/systemd/decky.service" ~/.config/systemd/user/decky.service
 systemctl --user daemon-reload
 systemctl --user enable --now decky.service
+
+echo "==> steam: Remote Play opens Gaming Mode (systemd/remote-play-gaming-mode.service)"
+ln -sfn "$REPO/systemd/remote-play-gaming-mode.service" ~/.config/systemd/user/remote-play-gaming-mode.service
+systemctl --user daemon-reload
+systemctl --user enable --now remote-play-gaming-mode.service
