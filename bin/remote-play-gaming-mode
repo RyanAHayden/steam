@@ -5,5 +5,7 @@
 # Gaming Mode's Steam writes the same log; a stream to it finds gamescope running and is left alone.
 log="$HOME/.local/share/Steam/logs/streaming_log.txt"
 tail -n0 -F "$log" 2>/dev/null | grep --line-buffered 'Streaming started to' | while read -r _; do
-  pgrep -x gamescope >/dev/null || gaming-mode
+  # own scope: started from the service, Gaming Mode (and the desktop Steam it brings back) sat in its cgroup,
+  # so restarting the service killed them.
+  pgrep -x gamescope >/dev/null || systemd-run --user --scope --collect -q gaming-mode
 done
