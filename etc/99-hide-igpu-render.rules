@@ -1,4 +1,0 @@
-# Steam's Remote Play capture (CDesktopCapturePipeWire) opens the last render node, here the Ryzen 9000's
-# Radeon 610M iGPU (1002:13c0, no monitors), while gamescope draws on the dGPU: it never linked to gamescope's
-# PipeWire stream and sent audio only. Root-only, users (Steam) can't open it and fall back to the dGPU.
-SUBSYSTEM=="drm", KERNEL=="renderD*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x13c0", MODE="0600"

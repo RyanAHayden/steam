@@ -1,0 +1,5 @@
+# Removes the Ryzen 9000's Radeon 610M iGPU (1002:13c0, no monitors) at boot. Steam's Remote Play capture
+# (CDesktopCapturePipeWire) always opens its render node, while gamescope draws on the dGPU: it never linked to
+# gamescope's PipeWire stream and sent audio only. Making the node root-only wasn't enough: Steam then disables
+# EGL capture instead of trying the dGPU. Same as turning the iGPU off in the BIOS; delete this file to undo.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x1002", ATTR{device}=="0x13c0", ATTR{remove}="1"
