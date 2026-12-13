@@ -30,7 +30,7 @@ x86_64 only. The Steam Deck is set up by [deck-config](https://github.com/RyanAH
   `.config/hypr/hyprland.lua` turns a Big Picture window into Gaming Mode, and `gamepad-stay-awake` catches the
   button press. Its log is `~/.local/state/gaming-mode.log`. `applications/gaming-mode.desktop` is its launcher entry.
 - Remote Play: desktop Steam streams on its own. `etc/steam` adds `-pipewire` (Wayland capture) and
-  `bin/screen-share-picker` (dotfiles `hypr/xdph.conf` points the portal at it) picks the focused screen for Steam's
+  `bin/screen-share-picker` (`setup.sh` points `~/.config/hypr/xdph.conf`'s the portal at it) picks the focused screen for Steam's
   request without a dialog. A Proton/umu shortcut must keep Steam's `SteamGameId` (umu's `GAMEID`), or Steam never
   ties its window to the game and sends audio only.
 - `bin/steamos-session-select`: Steam's "Switch to Desktop" calls this. Here it just closes Steam, which ends

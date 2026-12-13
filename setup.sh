@@ -89,5 +89,10 @@ sudo rm -f /etc/udev/rules.d/99-hide-igpu-render.rules  # the old chmod rule
 echo "    takes effect on the next boot"
 
 # Remote Play from desktop Steam (etc/steam adds -pipewire): bin/screen-share-picker answers Steam's screen request
-# (dotfiles hypr/xdph.conf custom_picker_binary). The old Gaming Mode switch on a stream is gone.
+# (~/.config/hypr/xdph.conf custom_picker_binary, an Omarchy file). The old Gaming Mode switch on a stream is gone.
+x=~/.config/hypr/xdph.conf
+if [ -f "$x" ] && ! grep -q screen-share-picker "$x"; then
+  sed -i "s|custom_picker_binary = .*|custom_picker_binary = $HOME/.local/bin/screen-share-picker|" "$x"
+  grep -q custom_picker_binary "$x" || printf 'screencopy {\n    allow_token_by_default = true\n    custom_picker_binary = %s\n}\n' "$HOME/.local/bin/screen-share-picker" >> "$x"
+fi
 systemctl --user disable --now remote-play-gaming-mode.service 2>/dev/null; rm -f ~/.config/systemd/user/remote-play-gaming-mode.service
