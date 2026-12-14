@@ -20,15 +20,6 @@ ln -sfn "$REPO"/bin/* ~/.local/bin/
 ln -sfn "$REPO"/applications/* ~/.local/share/applications/
 # links to files this repo no longer has (steam-launch, its steam.desktop copy)
 find ~/.local/bin ~/.local/share/applications -maxdepth 1 -xtype l -lname "$REPO/*" -delete
-# Steam shortcuts made while these lived in dotfiles point at ~/bin. Steam rewrites shortcuts.vdf on exit, so only
-# while it's closed. ponytail: one-off migration, delete once no machine has the old paths.
-if ! pgrep -x steam >/dev/null; then
-  for f in ~/.local/share/Steam/userdata/*/config/shortcuts.vdf; do
-    [ -f "$f" ] && sed -i "s#$HOME/bin/\(partydeck-launch\|gaming-mode\)#$HOME/.local/bin/\1#g" "$f"
-  done
-elif grep -qs "$HOME/bin/\(partydeck-launch\|gaming-mode\)" ~/.local/share/Steam/userdata/*/config/shortcuts.vdf; then
-  echo "    a Steam shortcut still runs ~/bin/...: quit Steam and re-run ~/steam/setup.sh"
-fi
 
 echo "==> steam: extest (Steam Controller cursor on Hyprland, preloaded by /usr/bin/steam (etc/steam) and gaming-mode)"
 # x86_64 build: the Steam client is 64-bit, and AUR lib32-extest is 32-bit only; the repo pins i686 in .cargo/config.toml
