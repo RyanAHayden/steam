@@ -42,9 +42,9 @@ LD_PRELOAD="${lib}${LD_PRELOAD:+:$LD_PRELOAD}" EXTEST_SIZE="${W:-3840}x${H:-2160
   -- steam -gamepadui -steamos3 -steampal
 echo "=== $(date) gamescope exited $?"
 # steam.sh respawns Steam with -gamepadui on Hyprland's display once gamescope is gone: windowless, it believes
-# Big Picture is already up, so the Steam button opens nothing and the window.open hook never fires. Replace it
-# with a normal desktop Steam so the button opens Big Picture -> Gaming Mode again. Not -silent: tray-only
-# Steam drops the button ("No active context" in logs/webhelper_js.txt).
+# Big Picture is already up. Replace it with desktop Steam, tray-only (-silent) like at login: no window pops up.
+# Tray Steam ignores a Guide tap ("No active context" in logs/webhelper_js.txt); a Guide hold (gamepad-stay-awake)
+# opens Gaming Mode regardless.
 sleep 3
 stop_steam
 # -steamos3 Steam opts into the steamdeck_stable client beta (package/beta) and stages that build (its
@@ -53,4 +53,4 @@ stop_steam
 rm -f "$HOME/.local/share/Steam/package/beta" "$HOME/.local/share/Steam/package/steam_client_steamdeck_stable_steamrt64.manifest"
 flock -u 9
 exec 9>&-
-setsid -f steam </dev/null >/dev/null 2>&1
+setsid -f steam -silent </dev/null >/dev/null 2>&1
