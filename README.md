@@ -14,9 +14,9 @@ x86_64 only. The Steam Deck is set up by [deck-config](https://github.com/RyanAH
 - installs or updates PartyDeck (`partydeck-launch --update`)
 - installs Decky Loader to `~/homebrew` and runs it as a user service (`systemd/decky.service`). It also installs
   the plugins in `decky-plugins.txt` from the Decky store. Then it creates `~/.steam/steam/.cef-enable-remote-debugging`.
+  Themes and plugin settings are the desktop's own, set up in Decky here (separate from the Deck's).
 - installs `etc/99-remove-igpu.rules`: removes the Radeon 610M iGPU at boot, else Steam's Remote Play captures
   on it instead of gamescope's GPU and streams audio only
-  Themes and plugin settings are the desktop's own, set up in Decky here (separate from the Deck's).
 
 ## Pieces
 
@@ -26,17 +26,19 @@ x86_64 only. The Steam Deck is set up by [deck-config](https://github.com/RyanAH
   for both LG dual modes) whatever the session's `GDK_SCALE` is. It also preloads extest, because Hyprland ignores the
   XTEST input Steam uses for the Steam Controller's trackpad mouse and chords.
 - `bin/gaming-mode`: "Gaming Mode", Steam's Deck UI (`-gamepadui -steamos3 -steampal`) in fullscreen gamescope.
-  It closes desktop Steam first and brings it back afterwards. The Steam button opens it: dotfiles
+  It closes desktop Steam first and brings it back afterwards, tray-only (`-silent`) so no window pops up. The Steam button opens it: dotfiles
   `.config/hypr/hyprland.lua` turns a Big Picture window into Gaming Mode, and `gamepad-stay-awake` catches the
   button press. Its log is `~/.local/state/gaming-mode.log`. `applications/gaming-mode.desktop` is its launcher entry.
 - Remote Play: desktop Steam streams on its own. `etc/steam` adds `-pipewire` (Wayland capture) and
-  `bin/screen-share-picker` (`setup.sh` points `~/.config/hypr/xdph.conf`'s the portal at it) picks the focused screen for Steam's
+  `bin/screen-share-picker` (`setup.sh` points the portal's `~/.config/hypr/xdph.conf` at it) picks the focused screen for Steam's
   request without a dialog. A Proton/umu shortcut must keep Steam's `SteamGameId` (umu's `GAMEID`), or Steam never
   ties its window to the game and sends audio only.
 - `bin/steamos-session-select`: Steam's "Switch to Desktop" calls this. Here it just closes Steam, which ends
   Gaming Mode.
 - `bin/gamepad-stay-awake` (started by dotfiles `.config/hypr/autostart.lua`): keeps Omarchy's stay-awake on while
-  a gamepad is in use, and opens Gaming Mode when a pad's Guide/Steam button is held for 1 s and released outside games (taps, the power-on press and chords like Steam + Y power-off do nothing); Guide + right stick up/down sets display brightness instead (the Steam Controller puck is read from hidraw).
+  a gamepad is in use, and opens Gaming Mode when a pad's Guide/Steam button is held for 2 s and released outside games. Taps, the power-on press and chords do nothing: another button (Steam + Y
+  power-off) or a stick moved (Steam's volume chord) while Guide is held. Guide + right stick up/down sets display
+  brightness (the Steam Controller puck is read from hidraw).
   `gamepad-stay-awake --test` runs its self-check.
 - `bin/partydeck-launch`: starts PartyDeck (splitscreen). It first updates PartyDeck to the newest
   [partydeck-patched](https://github.com/RyanAHayden/partydeck-patched) release, and pins the settings these machines
