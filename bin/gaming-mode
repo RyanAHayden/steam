@@ -37,6 +37,8 @@ lib="$HOME/.local/lib/libextest64.so"
 # --force-grab-cursor: nested, gamescope locks Hyprland's pointer only while the game hides its cursor, and some
 # games (GTA VI via Larp) never ask, so the mouse did nothing in game. Always relative; gamescope draws the cursor.
 # --mangoapp: the Quick Access menu's Performance Overlay is drawn by mangoapp, which gamescope starts only with it.
+# Decky injects through Steam's debugging port, open only if this file exists when Steam starts; it vanished on the Deck once.
+touch "$HOME/.steam/steam/.cef-enable-remote-debugging"
 LD_PRELOAD="${lib}${LD_PRELOAD:+:$LD_PRELOAD}" EXTEST_SIZE="${W:-3840}x${H:-2160}" \
   gamescope -e -f --force-grab-cursor --mangoapp -W "${W:-3840}" -H "${H:-2160}" -w "${W:-3840}" -h "${H:-2160}" -r "${HZ:-60}" \
   -- steam -gamepadui -steamos3 -steampal
